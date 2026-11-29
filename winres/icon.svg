@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <!--
+    The photo4win icon: a photo of a mountain under the sun, in a dark blue
+    frame. It is drawn in the colours of the note4win icon and, like that
+    one, has no backdrop and sits on a 16 unit grid, so it stays readable at
+    16 px (one grid unit is one pixel there). Rendered to PNG by
+    tools/genicon.
+  -->
+  <defs>
+    <linearGradient id="sky" gradientUnits="userSpaceOnUse" x1="32" y1="48" x2="224" y2="208">
+      <stop offset="0" stop-color="#8AD4FB"/>
+      <stop offset="1" stop-color="#3FA3EA"/>
+    </linearGradient>
+    <clipPath id="photo">
+      <rect x="32" y="48" width="192" height="160" rx="8"/>
+    </clipPath>
+  </defs>
+
+  <!-- frame and sky -->
+  <rect x="16" y="32" width="224" height="192" rx="24" fill="#0B4F9E"/>
+  <rect x="32" y="48" width="192" height="160" rx="8" fill="url(#sky)"/>
+
+  <g clip-path="url(#photo)">
+    <!-- sun -->
+    <circle cx="176" cy="96" r="24" fill="#F29A0C"/>
+    <!-- mountains: a white one behind a dark one -->
+    <path d="M112 208 L176 128 L240 208 Z" fill="#F4F7FA"/>
+    <path d="M16 208 L96 96 L176 208 Z" fill="#0B4F9E"/>
+  </g>
+</svg>

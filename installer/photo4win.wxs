@@ -1,0 +1,88 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  MSI definition, built with wixl (msitools) by release.sh:
+  wixl -a x64 -D Version=x.y.z -D FileVersion=x.y.z.b -D ExePath=... -D IconPath=... -o out.msi photo4win.wxs
+  It installs per user, without admin rights, into %LOCALAPPDATA%\Programs\photo4win.
+  The UpgradeCode must never change, so new versions replace old ones.
+-->
+<Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
+  <Product Id="*" Name="photo4win" Language="1033" Version="$(var.Version)"
+           Manufacturer="Maurits van der Schee" UpgradeCode="748F0891-0E97-4E5A-934E-62F4B6BFBB08">
+    <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
+             Description="photo4win $(var.Version)" Comments="The most basic photo viewer for Windows"/>
+    <Media Id="1" Cabinet="photo4win.cab" EmbedCab="yes"/>
+    <MajorUpgrade AllowSameVersionUpgrades="yes"
+                  DowngradeErrorMessage="A newer version of photo4win is already installed."/>
+
+    <Icon Id="photo4win.ico" SourceFile="$(var.IconPath)"/>
+    <Property Id="ARPPRODUCTICON" Value="photo4win.ico"/>
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/mevdschee/photo4win"/>
+
+    <Directory Id="TARGETDIR" Name="SourceDir">
+      <Directory Id="LocalAppDataFolder">
+        <Directory Id="ProgramsFolder" Name="Programs">
+          <Directory Id="INSTALLDIR" Name="photo4win">
+            <!-- Per-user components need a registry key path, not the file. -->
+            <Component Id="MainExecutable" Guid="*" Win64="yes">
+              <!-- The version must be set: an unversioned file never replaces
+                   the versioned exe of the old install during an upgrade, and
+                   removing the old version then deletes it. -->
+              <File Id="photo4win.exe" Name="photo4win.exe" Source="$(var.ExePath)"
+                    DefaultVersion="$(var.FileVersion)"/>
+              <RemoveFolder Id="RemoveInstallDir" On="uninstall"/>
+              <RegistryValue Root="HKCU" Key="Software\photo4win" Name="exe"
+                             Type="integer" Value="1" KeyPath="yes"/>
+            </Component>
+            <!-- "Open with" in Explorer offers photo4win for these files, and
+                 "photo4win" works in the Run box and the address bar. Nothing
+                 is taken over: pictures keep the program they had. -->
+            <Component Id="OpenWith" Guid="*" Win64="yes">
+              <RegistryValue Root="HKCU" Key="Software\photo4win" Name="openwith"
+                             Type="integer" Value="1" KeyPath="yes"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe"
+                             Name="FriendlyAppName" Type="string" Value="photo4win"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\shell\open\command"
+                             Type="string" Value="&quot;[INSTALLDIR]photo4win.exe&quot; &quot;%1&quot;"/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".jpg" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".jpeg" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".png" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".gif" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".bmp" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".tif" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".tiff" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".webp" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".heic" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Classes\Applications\photo4win.exe\SupportedTypes"
+                             Name=".avif" Type="string" Value=""/>
+              <RegistryValue Root="HKCU" Key="Software\Microsoft\Windows\CurrentVersion\App Paths\photo4win.exe"
+                             Type="string" Value="[INSTALLDIR]photo4win.exe"/>
+            </Component>
+          </Directory>
+        </Directory>
+      </Directory>
+      <Directory Id="ProgramMenuFolder">
+        <Component Id="StartMenuShortcut" Guid="*">
+          <Shortcut Id="photo4winShortcut" Name="photo4win" Description="The most basic photo viewer"
+                    Target="[INSTALLDIR]photo4win.exe" WorkingDirectory="INSTALLDIR"/>
+          <RegistryValue Root="HKCU" Key="Software\photo4win" Name="shortcut"
+                         Type="integer" Value="1" KeyPath="yes"/>
+        </Component>
+      </Directory>
+    </Directory>
+
+    <Feature Id="Main" Level="1">
+      <ComponentRef Id="MainExecutable"/>
+      <ComponentRef Id="OpenWith"/>
+      <ComponentRef Id="StartMenuShortcut"/>
+    </Feature>
+  </Product>
+</Wix>

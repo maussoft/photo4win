@@ -1,0 +1,148 @@
+# photo4win
+
+The most basic photo viewer for Windows: it shows a picture as large as fits
+in the window and goes to the next one with the arrow keys. There is no
+library, no editing, no account and no AI, and nothing is sent anywhere.
+Written in Go with [Windigo](https://github.com/rodrigocfd/windigo), as a
+sibling of [note4win](https://github.com/mevdschee/note4win).
+
+The pictures are decoded by Windows itself (the Windows Imaging Component),
+so photo4win shows every kind of picture that Windows has a codec for: JPEG,
+PNG, GIF, BMP, TIFF and ICO out of the box, and HEIC, WebP, AVIF and camera
+raw files when their extensions from the Microsoft Store are installed.
+
+## Features
+
+- Open a picture with File, Open, by dropping it on the window or with
+  `photo4win file`.
+- The picture is shown in the middle of the window, made smaller when it
+  does not fit and never made larger than it is.
+- View, Previous and Next (Left and Right, or the mouse wheel) go through
+  the pictures in the folder of the one that is shown, in the order of
+  Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
+  the first one again. The folder is read again at each step, so pictures
+  that were added or deleted in the meantime are no problem.
+- A photo is shown upright, the way the camera was held (the EXIF
+  orientation of a JPEG).
+- Title bar with the file name. Status bar with the place of the picture in
+  its folder, its size in pixels and the zoom.
+- A file that cannot be shown gives a line of text instead of a message
+  box, so Previous and Next keep working.
+- Follows the light and dark app mode of Windows.
+- Checks for a newer release on request (Help, Check for Updates) and installs
+  it, or opens the download page in a portable copy. Nothing is checked
+  automatically.
+
+Left out on purpose: zooming in, turning, deleting, printing, slide shows and
+thumbnails. A transparent picture is shown on white, and of an animated GIF
+only the first frame.
+
+## Keyboard
+
+| Key         | Action                 |
+| ----------- | ---------------------- |
+| Ctrl+O      | Open                   |
+| Left, Right | Previous, next picture |
+| Ctrl+W      | Close the window       |
+| F1          | Help                   |
+
+## Install
+
+Download `photo4win-<version>-amd64.msi` from the
+[releases](https://github.com/mevdschee/photo4win/releases) and run it. It
+installs `photo4win.exe` in `%LOCALAPPDATA%\Programs\photo4win` and adds a
+"photo4win" shortcut to the Start menu. It installs for the current user only,
+so it does not need admin rights. Newer versions replace older ones. The
+installer is signed by Maussoft B.V., see "Code signing" below.
+
+After the install photo4win is in the "Open with" list of Explorer for
+pictures and `photo4win` works in the Run box. It does not take over any kind
+of file: choose "Open with", "Choose another app" and "Always" if you want
+that.
+
+To use it without installing, download `photo4win-<version>-amd64.exe`
+instead and run it from anywhere. It is the same program the installer
+installs. For Windows on ARM there is `photo4win-<version>-arm64.exe`, a
+native build that is only available as a portable exe; the installer works
+there too, but runs the amd64 build emulated. The settings still go to
+`%APPDATA%\photo4win`, and Check for Updates opens the download page instead
+of installing.
+
+Each release has a `SHA256SUMS` file. To check a download, compare its hash
+with the one listed there, for example in PowerShell:
+
+    Get-FileHash photo4win-<version>-amd64.exe
+
+### Code signing
+
+The installer and the exes are signed with a Certum code signing certificate
+issued to Maussoft B.V. To check, right-click the file in Explorer, choose
+Properties and open the "Digital Signatures" tab. SmartScreen may still warn
+about a new release until enough people have downloaded it ("More info", "Run
+anyway"). Do not run a file that is not signed by Maussoft B.V. The source and
+the build script are in this repository, so you can also build the exe
+yourself.
+
+It runs on 64-bit Windows 10 and 11.
+
+## Data
+
+Settings (status bar and window position) are in
+`%APPDATA%\photo4win\settings.json`. The only network access is the update
+check you start yourself.
+
+## Build (on Linux)
+
+Install the tools once:
+
+    sudo apt install jq wixl msitools wine
+    go install github.com/tc-hib/go-winres@latest
+
+The icon, manifest (visual styles, DPI awareness) and version info are compiled
+from `winres/` into `cmd/photo4win/rsrc_windows_<arch>.syso`, which is not
+committed. `run.sh` and `release.sh` generate it.
+
+    go test ./...
+    GOOS=windows go test -exec wine ./internal/ui
+    ./run.sh [file]
+
+The second line runs the tests that decode real files, which need Windows or
+Wine. `run.sh` builds `photo4win.exe` and runs it with Wine. Wine has its own
+`%APPDATA%`, so the settings there are kept apart from a real install.
+`PHOTO4WIN_THEME=dark ./run.sh` shows the dark colours. Wine draws the menu
+bar itself, always white, and has no dark menus.
+
+The icon is `winres/icon.svg`. After changing it, run `go run ./tools/genicon`
+(needs Inkscape) to render the PNG files next to it.
+
+## Release
+
+    ./release.sh          # 0.1.0 -> 0.1.1 (build, the default)
+    ./release.sh minor    # 0.1.1 -> 0.2.0
+    ./release.sh major    # 0.2.0 -> 1.0.0
+    ./release.sh msi      # only build the MSI of the current version
+
+`release.sh` needs a clean working tree. It raises the version in
+`winres/winres.json` (`file_version`, as `major.minor.build.revision`; the
+revision goes up on every release), runs the tests, builds
+`dist/photo4win-<version>-amd64.msi`, the portable
+`dist/photo4win-<version>-amd64.exe` and `dist/photo4win-<version>-arm64.exe`
+and `dist/SHA256SUMS`, commits and pushes the version bump and creates the
+GitHub release with those four files. wixl cannot build an arm64 MSI, so arm64
+is only a portable exe. Besides the build tools above it needs the GitHub CLI
+(`gh`). The installer is defined in `installer/photo4win.wxs`. `release.sh`
+signs the exes and the MSI with
+[ssctl](https://github.com/mevdschee/simplysign-go) and the Certum certificate
+in SimplySign; run `ssctl login` first and log in with a token from the
+SimplySign mobile app. SimplySign Desktop is not needed.
+
+## Layout
+
+- `internal/photo`: what is known about pictures apart from showing them. The
+  pictures of a folder and their order, the size that fits, the EXIF
+  orientation and turning the pixels. No user interface, tested on any
+  platform.
+- `internal/ui`: the window. `app.go` is the menu, the commands and the
+  drawing, `decode.go` the decoding with the Windows Imaging Component,
+  `theme.go` light and dark, `about.go` the About window and the update.
+- `internal/config`, `internal/update`: settings and the update check.
