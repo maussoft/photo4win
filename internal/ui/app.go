@@ -586,16 +586,13 @@ func (a *App) paint() {
 	hdc.BitBlt(win.POINT{X: rc.Left, Y: rc.Top}, win.SIZE{Cx: w, Cy: h}, a.memDC, win.POINT{}, co.ROP_SRCCOPY)
 }
 
-// palette returns the colours of the view: those of the mode, or light on
-// black in full screen.
-func (a *App) palette() palette {
-	if !a.full {
-		return colors
-	}
-	p := darkPalette
-	p.window = 0
-	return p
-}
+// The view is black behind the picture, in the light mode as well, with its
+// lines of text light.
+const (
+	viewBack = 0x00000000
+	viewText = 0x00FFFFFF
+	viewHint = 0x00808080
+)
 
 // scale returns the zoom at which the picture is shown in a view of w by h:
 // the one that was asked, or else the one of View, Downscale and Upscale.
@@ -610,7 +607,7 @@ func (a *App) scale(w, h int) float64 {
 // picture that is larger than the view only the part that is seen is drawn.
 func (a *App) draw(w, h int32) {
 	view := win.RECT{Right: w, Bottom: h}
-	fillRect(uintptr(a.memDC), &view, a.palette().window)
+	fillRect(uintptr(a.memDC), &view, viewBack)
 	a.rough = false
 	if a.pic == nil {
 		a.drawMessage(view)
@@ -640,9 +637,9 @@ func (a *App) drawMessage(view win.RECT) {
 	lf := messageFont()
 	font := createFont(&lf)
 	old, _, _ := procSelectObject.Call(hdc, font)
-	color := a.palette().text
+	color := uint32(viewText)
 	if a.msg == hint {
-		color = a.palette().textDisabled
+		color = viewHint
 	}
 	procSetBkMode.Call(hdc, 1) // TRANSPARENT
 	procSetTextColor.Call(hdc, uintptr(color))

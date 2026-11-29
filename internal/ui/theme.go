@@ -26,7 +26,6 @@ import (
 
 // palette holds the colours of one mode (COLORREF, 0x00BBGGRR).
 type palette struct {
-	window       uint32 // behind the picture
 	text         uint32
 	textDisabled uint32
 	dialog       uint32 // dialog background
@@ -40,7 +39,6 @@ type palette struct {
 var (
 	lightPalette = palette{accent: 0x00C06700, barHot: 0x00FFF3E5} // #0067C0, #E5F3FF
 	darkPalette  = palette{
-		window:       0x00272727,
 		text:         0x00FFFFFF,
 		textDisabled: 0x006D6D6D,
 		dialog:       0x00202020,
@@ -131,7 +129,6 @@ func loadTheme() bool {
 		colors = darkPalette
 	} else {
 		colors = lightPalette
-		colors.window = sysColor(co.COLOR_WINDOW)
 		colors.text = sysColor(co.COLOR_WINDOWTEXT)
 		colors.textDisabled = sysColor(co.COLOR_GRAYTEXT)
 		colors.dialog = sysColor(co.COLOR_BTNFACE)
@@ -205,7 +202,6 @@ func themeDialog(h win.HWND) {
 func (a *App) applyTheme() {
 	h := a.wnd.Hwnd()
 	themeFrame(h)
-	a.drawn = false // the colour behind the picture
 	if !a.sbHooked {
 		a.sbHooked = true
 		sbApp = a

@@ -27,11 +27,11 @@ raw files when their extensions from the Microsoft Store are installed.
   Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
   the first one again. The folder is read again at each step, so pictures
   that were added or deleted in the meantime are no problem.
-- The picture is shown in the middle of the window, made smaller when it
-  does not fit and never made larger than it is. View, Downscale to Fit and
-  Upscale to Fit change that: without the first a large picture is shown as
-  large as it is, with the second a small picture fills the window. These two
-  are not remembered, every start is as described first.
+- The picture is shown in the middle of the window, on black, made smaller
+  when it does not fit and never made larger than it is. View, Downscale to
+  Fit and Upscale to Fit change that: without the first a large picture is
+  shown as large as it is, with the second a small picture fills the window.
+  These two are not remembered, every start is as described first.
 - Ctrl with the mouse wheel zooms in and out at the mouse, a quarter per
   step up to 1600% and with a stop at 100%. Ctrl+Plus and Ctrl+Minus do the
   same at the middle of the window and Ctrl+0 goes back. A picture that is
@@ -40,7 +40,7 @@ raw files when their extensions from the Microsoft Store are installed.
 - View, Rotate Left and Rotate Right (Ctrl+Left and Ctrl+Right, or tilting
   the mouse wheel) turn the picture a quarter as it is shown. The file is
   not changed, so the next time the picture is as before.
-- View, Full Screen (F11) shows the picture on the whole screen, on black.
+- View, Full Screen (F11) shows the picture on the whole screen.
   Esc or F11 again goes back, as a line of text says that fades away after a
   few seconds. Everything else keeps working there.
 - View, Slide Show goes to the next picture by itself, after 1, 2, 3, 5, 10,
@@ -56,7 +56,8 @@ raw files when their extensions from the Microsoft Store are installed.
   its folder, its size in pixels and the zoom.
 - A file that cannot be shown gives a line of text instead of a message
   box, so Previous and Next keep working.
-- Follows the light and dark app mode of Windows.
+- The title bar, the menus and the status bar follow the light and dark app
+  mode of Windows. Behind the picture it is black in both.
 - Checks for a newer release on request (Help, Check for Updates) and installs
   it, or opens the download page in a portable copy. Nothing is checked
   automatically.
