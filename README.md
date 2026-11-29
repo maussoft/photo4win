@@ -13,6 +13,8 @@ so photo4win shows every kind of picture that Windows has a codec for: JPEG,
 PNG, GIF, BMP, TIFF and ICO out of the box, and HEIC, WebP, AVIF and camera
 raw files when their extensions from the Microsoft Store are installed.
 
+![photo4win](screenshot.png)
+
 ## Features
 
 - Open a picture with File, Open, by dropping it on the window or with
