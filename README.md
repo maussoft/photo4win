@@ -1,9 +1,10 @@
 # photo4win
 
 The most basic photo viewer for Windows: it shows a picture as large as fits
-in the window and goes to the next one with the arrow keys. It zooms, rotates
-and shows a picture on the whole screen, and that is about all. There is no
-library, no editing, no account and no AI, and nothing is sent anywhere.
+in the window and goes to the next one with the arrow keys. It zooms,
+rotates, shows a picture on the whole screen and plays a slide show, and that
+is about all. There is no library, no editing, no account and no AI, and
+nothing is sent anywhere.
 Written in Go with [Windigo](https://github.com/rodrigocfd/windigo), as a
 sibling of [note4win](https://github.com/mevdschee/note4win).
 
@@ -38,8 +39,11 @@ raw files when their extensions from the Microsoft Store are installed.
   Esc or F11 again goes back, as a line of text says that fades away after a
   few seconds. Everything else keeps working there.
 - View, Slide Show goes to the next picture by itself, after 1, 2, 3, 5, 10,
-  15, 20, 30 or 60 seconds. It is off when the program starts, and it waits
-  while a menu or a dialog is open. The screen stays on meanwhile.
+  15, 20, 30 or 60 seconds, and after the last picture of the folder to the
+  first one. It is off when the program starts. A picture that you go to
+  yourself gets its full time too, and it waits while a menu or a dialog is
+  open. It works in the window and in full screen alike and goes on until it
+  is set to Off. The screen stays on meanwhile.
 - A right click on the picture shows the View menu, also in full screen.
 - A photo is shown upright, the way the camera was held (the EXIF
   orientation of a JPEG).
