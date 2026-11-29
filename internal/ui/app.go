@@ -54,6 +54,7 @@ type App struct {
 	sb      *ui.StatusBar
 	menu    win.HMENU
 	view    win.HMENU // the View menu, which a right click shows as well
+	slides  win.HMENU // View, Slide Show
 	cfg     *config.Settings
 	cfgDir  string
 	version string
@@ -76,6 +77,10 @@ type App struct {
 	cx, cy float64   // the point of the picture in the middle of the view
 	drag   bool      // the mouse is moving the picture
 	dragAt win.POINT // where the mouse was
+
+	slide   int  // View, Slide Show: which of slideSeconds
+	sliding bool // the slide show is going to the next picture
+	inMenu  bool // a menu is open, for which the slide show waits
 
 	full  bool                // the window is the whole screen
 	place win.WINDOWPLACEMENT // where it was before that
@@ -107,7 +112,7 @@ func Run(version, path string) int {
 	a.exts = pictureExts()
 	initTheme()
 
-	a.menu, a.view = buildMenu()
+	a.menu, a.view, a.slides = buildMenu()
 	a.wnd = ui.NewMain(ui.OptsMain().
 		Title(appName).
 		ClassIconId(iconId).
@@ -129,9 +134,10 @@ func Run(version, path string) int {
 	return a.wnd.RunAsMain()
 }
 
-// buildMenu makes the menu bar, and returns the View menu with it.
-func buildMenu() (win.HMENU, win.HMENU) {
-	bar, _ := win.CreateMenu()
+// buildMenu makes the menu bar, and returns the View menu and its Slide
+// Show menu with it.
+func buildMenu() (bar, view, slides win.HMENU) {
+	bar, _ = win.CreateMenu()
 	popup := func(title string, items ...any) win.HMENU {
 		m, _ := win.CreatePopupMenu()
 		for i := 0; i < len(items); i++ {
@@ -159,7 +165,8 @@ func buildMenu() (win.HMENU, win.HMENU) {
 		cmdZoomIn, "Zoom &In\tCtrl+Plus",
 		cmdZoomOut, "Zoom &Out\tCtrl+Minus",
 		cmdZoomReset, "&Restore Default Zoom\tCtrl+0")
-	view := popup("&View",
+	slides = popup("", slideItems()...)
+	view = popup("&View",
 		cmdPrevious, "&Previous\tLeft",
 		cmdNext, "&Next\tRight",
 		nil,
@@ -171,13 +178,15 @@ func buildMenu() (win.HMENU, win.HMENU) {
 		cmdRotateRight, "Rotate &Right\tCtrl+Right",
 		nil,
 		cmdFullScreen, "&Full Screen\tF11",
+		slides, "Sl&ide Show",
+		nil,
 		cmdStatusBar, "&Status Bar")
 	popup("&Help",
 		cmdHelp, "View &Help",
 		cmdUpdate, "Check for &Updates...",
 		nil,
 		cmdAbout, "&About "+appName)
-	return bar, view
+	return bar, view, slides
 }
 
 func accelerators() win.HACCEL {
@@ -264,6 +273,8 @@ func (a *App) events(path string) {
 		a.menu.CheckMenuItemByCmd(a.shrink, cmdDownscale)
 		a.menu.CheckMenuItemByCmd(a.grow, cmdUpscale)
 		a.menu.CheckMenuItemByCmd(a.full, cmdFullScreen)
+		procCheckMenuRadioItem.Call(uintptr(a.slides), uintptr(cmdSlideShow),
+			uintptr(cmdSlideShow)+uintptr(len(slideSeconds)-1), uintptr(cmdSlideShow)+uintptr(a.slide), 0) // MF_BYCOMMAND
 		a.menu.CheckMenuItemByCmd(a.cfg.StatusBar, cmdStatusBar)
 		enableItems(a.menu, !a.full, cmdStatusBar)
 	})
@@ -347,6 +358,16 @@ func (a *App) events(path string) {
 		}
 	})
 	on.WmTimer(timerTip, a.fadeTip)
+	on.WmTimer(timerSlide, a.nextSlide)
+	on.Wm(co.WM_ENTERMENULOOP, func(_ ui.Wm) uintptr {
+		a.inMenu = true
+		return 0
+	})
+	on.Wm(co.WM_EXITMENULOOP, func(_ ui.Wm) uintptr {
+		a.inMenu = false
+		a.timeSlide()
+		return 0
+	})
 	on.WmGetMinMaxInfo(func(p ui.WmGetMinMaxInfo) {
 		p.Info().PtMinTrackSize = win.POINT{X: int32(ui.DpiX(200)), Y: int32(ui.DpiY(120))}
 	})
@@ -387,6 +408,9 @@ func (a *App) events(path string) {
 	}
 	for id, fn := range commands {
 		on.WmCommandAccelMenu(id, fn)
+	}
+	for i := range slideSeconds {
+		on.WmCommandAccelMenu(cmdSlideShow+uint16(i), func() { a.setSlideShow(i) })
 	}
 }
 
@@ -664,7 +688,10 @@ func (a *App) step(delta int) {
 // show shows a picture file, or the reason why it cannot be shown. names
 // are the pictures in its folder.
 func (a *App) show(path string, names []string) {
-	restore := waitCursor()
+	restore := func() {}
+	if !a.sliding { // no hourglass at every picture of a slide show
+		restore = waitCursor()
+	}
 	pic, err := loadPicture(path)
 	restore()
 	if a.pic != nil {
@@ -681,6 +708,7 @@ func (a *App) show(path string, names []string) {
 	}
 	a.redraw()
 	a.update()
+	a.timeSlide()
 }
 
 // reason tells why a file cannot be shown.

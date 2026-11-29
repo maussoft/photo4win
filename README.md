@@ -37,6 +37,9 @@ raw files when their extensions from the Microsoft Store are installed.
 - View, Full Screen (F11) shows the picture on the whole screen, on black.
   Esc or F11 again goes back, as a line of text says that fades away after a
   few seconds. Everything else keeps working there.
+- View, Slide Show goes to the next picture by itself, after 1, 2, 3, 5, 10,
+  15, 20, 30 or 60 seconds. It is off when the program starts, and it waits
+  while a menu or a dialog is open. The screen stays on meanwhile.
 - A right click on the picture shows the View menu, also in full screen.
 - A photo is shown upright, the way the camera was held (the EXIF
   orientation of a JPEG).
@@ -49,8 +52,8 @@ raw files when their extensions from the Microsoft Store are installed.
   it, or opens the download page in a portable copy. Nothing is checked
   automatically.
 
-Left out on purpose: saving a turned picture, deleting, printing, thumbnails
-and a slide show that goes on by itself.
+Left out on purpose: saving a turned picture, deleting, printing and
+thumbnails.
 
 A transparent picture is shown on white. Of an animated GIF and of a TIFF
 with more than one page only the first picture is shown. Colour profiles are
@@ -120,9 +123,9 @@ It runs on 64-bit Windows 10 and 11.
 ## Data
 
 Settings (status bar and window position) are in
-`%APPDATA%\photo4win\settings.json`. Zoom, rotation and the two choices
-about fitting are not kept. The only network access is the update check you
-start yourself.
+`%APPDATA%\photo4win\settings.json`. Zoom, rotation, the slide show and the
+two choices about fitting are not kept. The only network access is the update
+check you start yourself.
 
 ## Build (on Linux)
 
@@ -177,6 +180,6 @@ SimplySign mobile app. SimplySign Desktop is not needed.
   interface, tested on any platform.
 - `internal/ui`: the window. `app.go` is the menu, the commands and the
   drawing, `decode.go` the decoding with the Windows Imaging Component,
-  `tip.go` the line of text in full screen, `theme.go` light and dark,
-  `about.go` the About window and the update.
+  `tip.go` the line of text in full screen, `slide.go` the slide show,
+  `theme.go` light and dark, `about.go` the About window and the update.
 - `internal/config`, `internal/update`: settings and the update check.

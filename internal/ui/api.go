@@ -15,6 +15,7 @@ import (
 
 // Win32 functions that windigo does not wrap, or not in the form needed.
 var (
+	kernel32 = windows.NewLazySystemDLL("kernel32.dll")
 	user32   = windows.NewLazySystemDLL("user32.dll")
 	gdi32    = windows.NewLazySystemDLL("gdi32.dll")
 	shell32  = windows.NewLazySystemDLL("shell32.dll")
@@ -24,8 +25,12 @@ var (
 	ntdll    = windows.NewLazySystemDLL("ntdll.dll")
 	wincodec = windows.NewLazySystemDLL("windowscodecs.dll")
 
+	procSetThreadExecutionState = kernel32.NewProc("SetThreadExecutionState")
+
 	procAppendMenuW           = user32.NewProc("AppendMenuW")
 	procEnableMenuItem        = user32.NewProc("EnableMenuItem")
+	procCheckMenuRadioItem    = user32.NewProc("CheckMenuRadioItem")
+	procIsWindowEnabled       = user32.NewProc("IsWindowEnabled")
 	procSetMenuInfo           = user32.NewProc("SetMenuInfo")
 	procSystemParametersInfoW = user32.NewProc("SystemParametersInfoW")
 	procGetSysColor           = user32.NewProc("GetSysColor")
