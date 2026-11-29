@@ -1,21 +1,5 @@
 package photo
 
-// Fit returns the size at which a picture of w by h is shown in a view of
-// maxW by maxH: as large as fits, in its own proportions, and never larger
-// than it is.
-func Fit(w, h, maxW, maxH int) (int, int) {
-	if w <= 0 || h <= 0 || maxW <= 0 || maxH <= 0 {
-		return 0, 0
-	}
-	if w <= maxW && h <= maxH {
-		return w, h
-	}
-	if w*maxH > h*maxW { // the width is what does not fit
-		return maxW, max(1, (h*maxW+w/2)/w)
-	}
-	return max(1, (w*maxH+h/2)/h), maxH
-}
-
 // Flatten puts pixels on a white background. A pixel is blue, green, red
 // and alpha from the low byte up, with the colours already multiplied by
 // the alpha.

@@ -49,6 +49,7 @@ var (
 	procSetBkColor            = gdi32.NewProc("SetBkColor")
 	procSetBkMode             = gdi32.NewProc("SetBkMode")
 	procCreateSolidBrush      = gdi32.NewProc("CreateSolidBrush")
+	procGdiAlphaBlend         = gdi32.NewProc("GdiAlphaBlend")
 
 	procShellExecuteW   = shell32.NewProc("ShellExecuteW")
 	procDragAcceptFiles = shell32.NewProc("DragAcceptFiles")
@@ -81,12 +82,16 @@ const (
 	mfPopup     = 0x0010
 	mfSeparator = 0x0800
 
-	dtCenter    = 0x0001
-	dtWordBreak = 0x0010
-	dtCalcRect  = 0x0400
-	dtNoPrefix  = 0x0800
+	dtCenter     = 0x0001
+	dtVCenter    = 0x0004
+	dtWordBreak  = 0x0010
+	dtSingleLine = 0x0020
+	dtCalcRect   = 0x0400
+	dtNoPrefix   = 0x0800
 
 	wmMouseWheel       = 0x020A
+	wmMouseHWheel      = 0x020E
+	mkControl          = 0x0008
 	wmSettingChange    = 0x001A
 	wmUser             = 0x0400
 	spiNonClientMetric = 0x0029
@@ -111,6 +116,20 @@ func comCall(obj uintptr, index int, args ...uintptr) uintptr {
 	table := **(***[64]uintptr)(unsafe.Pointer(&obj))
 	r, _, _ := syscall.SyscallN(table[index], append([]uintptr{obj}, args...)...)
 	return r
+}
+
+// pointOf returns the place of the mouse that comes with a message. Not
+// windigo's MakePoint, which has no places left of or above zero.
+func pointOf(lp win.LPARAM) win.POINT {
+	return win.POINT{X: int32(int16(lp)), Y: int32(int16(lp >> 16))}
+}
+
+// alphaBlend draws a part of a DC over a part of the same size of another
+// one, as far as alpha says: 255 covers what was there.
+func alphaBlend(dst win.HDC, at win.POINT, size win.SIZE, src win.HDC, from win.POINT, alpha byte) {
+	procGdiAlphaBlend.Call(uintptr(dst), uintptr(at.X), uintptr(at.Y), uintptr(size.Cx), uintptr(size.Cy),
+		uintptr(src), uintptr(from.X), uintptr(from.Y), uintptr(size.Cx), uintptr(size.Cy),
+		uintptr(alpha)<<16) // BLENDFUNCTION: AC_SRC_OVER, with the alpha in its third byte
 }
 
 func sysColor(index co.COLOR) uint32 {

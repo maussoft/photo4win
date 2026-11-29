@@ -4,9 +4,11 @@ package ui
 
 import (
 	"fmt"
+	"math"
 	"os"
 	"path/filepath"
 	"syscall"
+	"time"
 	"unsafe"
 
 	"github.com/mevdschee/photo4win/internal/config"
@@ -31,6 +33,15 @@ const (
 	cmdExit
 	cmdPrevious
 	cmdNext
+	cmdZoomIn
+	cmdZoomOut
+	cmdZoomReset
+	cmdDownscale
+	cmdUpscale
+	cmdRotateLeft
+	cmdRotateRight
+	cmdFullScreen
+	cmdWindow // Esc: back from full screen
 	cmdStatusBar
 	cmdHelp
 	cmdUpdate
@@ -42,6 +53,7 @@ type App struct {
 	wnd     *ui.Main
 	sb      *ui.StatusBar
 	menu    win.HMENU
+	view    win.HMENU // the View menu, which a right click shows as well
 	cfg     *config.Settings
 	cfgDir  string
 	version string
@@ -53,6 +65,21 @@ type App struct {
 	index int      // the place of the file among the pictures of its folder
 	count int      // the number of pictures in the folder
 	wheel int      // mouse wheel movement that is not used yet
+
+	tilt   int       // the same of the wheel to the left and the right
+	tilted time.Time // when that last turned the picture
+
+	// How the picture is placed in the view.
+	shrink bool      // View, Downscale to Fit: made smaller when it does not fit
+	grow   bool      // View, Upscale to Fit: made larger when it leaves room
+	zoom   float64   // the zoom that was asked with Ctrl and the wheel, or 0
+	cx, cy float64   // the point of the picture in the middle of the view
+	drag   bool      // the mouse is moving the picture
+	dragAt win.POINT // where the mouse was
+
+	full  bool                // the window is the whole screen
+	place win.WINDOWPLACEMENT // where it was before that
+	tip   tip
 
 	// The view as it is on screen: the background with the picture at the
 	// size of the window. Painting copies it; it is drawn again when the
@@ -74,13 +101,13 @@ type App struct {
 // Run shows the main window, with the picture of path when that is not
 // empty, and returns the exit code.
 func Run(version, path string) int {
-	a := &App{version: version, msg: hint, index: -1}
+	a := &App{version: version, msg: hint, index: -1, shrink: true}
 	a.cfgDir, _ = config.Dir()
 	a.cfg = config.Load(a.cfgDir)
 	a.exts = pictureExts()
 	initTheme()
 
-	a.menu = buildMenu()
+	a.menu, a.view = buildMenu()
 	a.wnd = ui.NewMain(ui.OptsMain().
 		Title(appName).
 		ClassIconId(iconId).
@@ -102,35 +129,55 @@ func Run(version, path string) int {
 	return a.wnd.RunAsMain()
 }
 
-func buildMenu() win.HMENU {
+// buildMenu makes the menu bar, and returns the View menu with it.
+func buildMenu() (win.HMENU, win.HMENU) {
 	bar, _ := win.CreateMenu()
-	popup := func(title string, items ...any) {
+	popup := func(title string, items ...any) win.HMENU {
 		m, _ := win.CreatePopupMenu()
 		for i := 0; i < len(items); i++ {
-			if id, ok := items[i].(uint16); ok {
+			switch v := items[i].(type) {
+			case uint16:
 				i++
-				appendMenu(m, mfString, uintptr(id), items[i].(string))
-			} else {
+				appendMenu(m, mfString, uintptr(v), items[i].(string))
+			case win.HMENU:
+				i++
+				appendMenu(m, mfPopup, uintptr(v), items[i].(string))
+			default:
 				appendMenu(m, mfSeparator, 0, "")
 			}
 		}
-		appendMenu(bar, mfPopup, uintptr(m), title)
+		if title != "" {
+			appendMenu(bar, mfPopup, uintptr(m), title)
+		}
+		return m
 	}
 	popup("&File",
 		cmdOpen, "&Open...\tCtrl+O",
 		nil,
 		cmdExit, "E&xit")
-	popup("&View",
+	zoom := popup("",
+		cmdZoomIn, "Zoom &In\tCtrl+Plus",
+		cmdZoomOut, "Zoom &Out\tCtrl+Minus",
+		cmdZoomReset, "&Restore Default Zoom\tCtrl+0")
+	view := popup("&View",
 		cmdPrevious, "&Previous\tLeft",
 		cmdNext, "&Next\tRight",
 		nil,
+		zoom, "&Zoom",
+		cmdDownscale, "&Downscale to Fit",
+		cmdUpscale, "&Upscale to Fit",
+		nil,
+		cmdRotateLeft, "Rotate &Left\tCtrl+Left",
+		cmdRotateRight, "Rotate &Right\tCtrl+Right",
+		nil,
+		cmdFullScreen, "&Full Screen\tF11",
 		cmdStatusBar, "&Status Bar")
 	popup("&Help",
 		cmdHelp, "View &Help",
 		cmdUpdate, "Check for &Updates...",
 		nil,
 		cmdAbout, "&About "+appName)
-	return bar
+	return bar, view
 }
 
 func accelerators() win.HACCEL {
@@ -140,6 +187,17 @@ func accelerators() win.HACCEL {
 		win.ACCEL{FVirt: ctrl, Key: co.VK('W'), Cmd: cmdExit},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_LEFT, Cmd: cmdPrevious},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_RIGHT, Cmd: cmdNext},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_PLUS, Cmd: cmdZoomIn},
+		win.ACCEL{FVirt: ctrl | co.ACCELF_SHIFT, Key: co.VK_OEM_PLUS, Cmd: cmdZoomIn},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_ADD, Cmd: cmdZoomIn},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_OEM_MINUS, Cmd: cmdZoomOut},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_SUBTRACT, Cmd: cmdZoomOut},
+		win.ACCEL{FVirt: ctrl, Key: co.VK('0'), Cmd: cmdZoomReset},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_NUMPAD0, Cmd: cmdZoomReset},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_LEFT, Cmd: cmdRotateLeft},
+		win.ACCEL{FVirt: ctrl, Key: co.VK_RIGHT, Cmd: cmdRotateRight},
+		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F11, Cmd: cmdFullScreen},
+		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_ESCAPE, Cmd: cmdWindow},
 		win.ACCEL{FVirt: co.ACCELF_VIRTKEY, Key: co.VK_F1, Cmd: cmdHelp},
 	)
 	return h
@@ -188,6 +246,7 @@ func (a *App) events(path string) {
 		if a.pic != nil {
 			a.pic.free()
 		}
+		a.freeTip()
 		if a.memDC != 0 {
 			a.memDC.SelectObjectBmp(a.oldBmp)
 			a.memBmp.DeleteObject()
@@ -200,7 +259,13 @@ func (a *App) events(path string) {
 	})
 	on.WmInitMenuPopup(func(_ ui.WmInitMenuPopup) {
 		enableItems(a.menu, a.path != "", cmdPrevious, cmdNext)
+		enableItems(a.menu, a.pic != nil, cmdZoomIn, cmdZoomOut, cmdRotateLeft, cmdRotateRight)
+		enableItems(a.menu, a.zoom != 0, cmdZoomReset)
+		a.menu.CheckMenuItemByCmd(a.shrink, cmdDownscale)
+		a.menu.CheckMenuItemByCmd(a.grow, cmdUpscale)
+		a.menu.CheckMenuItemByCmd(a.full, cmdFullScreen)
 		a.menu.CheckMenuItemByCmd(a.cfg.StatusBar, cmdStatusBar)
+		enableItems(a.menu, !a.full, cmdStatusBar)
 	})
 	on.WmDropFiles(func(p ui.WmDropFiles) {
 		files, err := p.HDrop().DragQueryFile()
@@ -212,7 +277,14 @@ func (a *App) events(path string) {
 		a.open(files[0])
 	})
 	on.Wm(wmMouseWheel, func(p ui.Wm) uintptr {
-		a.wheel += int(int16(p.WParam >> 16))
+		turned := int(int16(p.WParam >> 16))
+		if p.WParam&mkControl != 0 {
+			at := pointOf(p.LParam) // on the screen
+			a.wnd.Hwnd().ScreenToClientPt(&at)
+			a.zoomBy(float64(turned)/120, &at)
+			return 0
+		}
+		a.wheel += turned
 		for ; a.wheel >= 120; a.wheel -= 120 {
 			a.step(-1)
 		}
@@ -221,6 +293,60 @@ func (a *App) events(path string) {
 		}
 		return 0
 	})
+	// Tilting the wheel turns the picture. A wheel that is held to a side
+	// keeps saying so, which is not to make the picture spin.
+	on.Wm(wmMouseHWheel, func(p ui.Wm) uintptr {
+		a.tilt += int(int16(p.WParam >> 16))
+		if a.tilt <= -120 || a.tilt >= 120 {
+			if right := a.tilt > 0; time.Since(a.tilted) > tiltPause {
+				a.rotate(right)
+				a.tilted = time.Now()
+			}
+			a.tilt = 0
+		}
+		return 0
+	})
+	// A right click in the view shows the View menu, which is the only way
+	// to it with the mouse in full screen.
+	on.Wm(co.WM_CONTEXTMENU, func(p ui.Wm) uintptr {
+		h := a.wnd.Hwnd()
+		rc := a.viewRect()
+		at := pointOf(p.LParam)       // on the screen
+		if at.X == -1 && at.Y == -1 { // asked with the keyboard
+			at = win.POINT{X: (rc.Left + rc.Right) / 2, Y: (rc.Top + rc.Bottom) / 2}
+			h.ClientToScreenPt(&at)
+		} else if in := at; h.ScreenToClientPt(&in) != nil || !inRect(rc, in) {
+			return h.DefWindowProc(p.Msg, p.WParam, p.LParam)
+		}
+		a.view.TrackPopupMenu(co.TPM_RIGHTBUTTON, int(at.X), int(at.Y), h)
+		return 0
+	})
+	// Dragging moves a picture that is larger than the view.
+	on.WmLButtonDown(func(p ui.WmMouse) {
+		if a.pic != nil {
+			a.drag, a.dragAt = true, pointOf(p.Raw.LParam)
+			a.wnd.Hwnd().SetCapture()
+		}
+	})
+	on.WmMouseMove(func(p ui.WmMouse) {
+		if a.drag {
+			at := pointOf(p.Raw.LParam)
+			a.move(at.X-a.dragAt.X, at.Y-a.dragAt.Y)
+			a.dragAt = at
+		}
+	})
+	on.WmLButtonUp(func(_ ui.WmMouse) {
+		if a.drag {
+			win.ReleaseCapture() // which ends it, below
+		}
+	})
+	on.WmCaptureChanged(func(_ ui.WmCaptureChanged) {
+		a.drag = false
+		if a.rough {
+			a.redraw()
+		}
+	})
+	on.WmTimer(timerTip, a.fadeTip)
 	on.WmGetMinMaxInfo(func(p ui.WmGetMinMaxInfo) {
 		p.Info().PtMinTrackSize = win.POINT{X: int32(ui.DpiX(200)), Y: int32(ui.DpiY(120))}
 	})
@@ -239,10 +365,25 @@ func (a *App) events(path string) {
 		cmdExit:      func() { a.wnd.Hwnd().PostMessage(co.WM_CLOSE, 0, 0) },
 		cmdPrevious:  func() { a.step(-1) },
 		cmdNext:      func() { a.step(1) },
-		cmdStatusBar: a.toggleStatusBar,
-		cmdHelp:      func() { shellOpen(a.wnd.Hwnd(), repoURL+"#readme") },
-		cmdUpdate:    a.checkForUpdates,
-		cmdAbout:     func() { showAbout(a) },
+		cmdZoomIn:    func() { a.zoomBy(1, nil) },
+		cmdZoomOut:   func() { a.zoomBy(-1, nil) },
+		cmdZoomReset: a.resetZoom,
+		cmdDownscale: func() {
+			a.shrink = !a.shrink
+			a.resetZoom()
+		},
+		cmdUpscale: func() {
+			a.grow = !a.grow
+			a.resetZoom()
+		},
+		cmdRotateLeft:  func() { a.rotate(false) },
+		cmdRotateRight: func() { a.rotate(true) },
+		cmdFullScreen:  func() { a.setFullScreen(!a.full) },
+		cmdWindow:      func() { a.setFullScreen(false) },
+		cmdStatusBar:   a.toggleStatusBar,
+		cmdHelp:        func() { shellOpen(a.wnd.Hwnd(), repoURL+"#readme") },
+		cmdUpdate:      a.checkForUpdates,
+		cmdAbout:       func() { showAbout(a) },
 	}
 	for id, fn := range commands {
 		on.WmCommandAccelMenu(id, fn)
@@ -250,6 +391,9 @@ func (a *App) events(path string) {
 }
 
 const wmStart = co.WM(wmUser + 100)
+
+// tiltPause is the least time between two turns by tilting the wheel.
+const tiltPause = 300 * time.Millisecond
 
 // ---- window ----
 
@@ -266,6 +410,9 @@ func (a *App) menuLine() int32 {
 // viewRect is the part of the window for the picture.
 func (a *App) viewRect() win.RECT {
 	rc, _ := a.wnd.Hwnd().GetClientRect()
+	if a.full {
+		return rc
+	}
 	rc.Top = a.menuLine()
 	if a.cfg.StatusBar {
 		sr, _ := a.sb.Hwnd().GetWindowRect()
@@ -273,6 +420,12 @@ func (a *App) viewRect() win.RECT {
 	}
 	rc.Bottom = max(rc.Bottom, rc.Top)
 	return rc
+}
+
+// viewSize is the size of that part.
+func (a *App) viewSize() (int, int) {
+	rc := a.viewRect()
+	return int(rc.Right - rc.Left), int(rc.Bottom - rc.Top)
 }
 
 // restoreWindow puts the window, which is still hidden, where it was.
@@ -306,11 +459,16 @@ func (a *App) showCommand() co.SW {
 
 func (a *App) saveSettings() {
 	h := a.wnd.Hwnd()
-	if wp, err := h.GetWindowPlacement(); err == nil {
+	wp, err := h.GetWindowPlacement()
+	maximized := h.IsZoomed()
+	if a.full { // as it was before
+		wp, err, maximized = a.place, nil, a.place.ShowCmd == co.SW_SHOWMAXIMIZED
+	}
+	if err == nil {
 		rc := wp.RcNormalPosition
 		a.cfg.X, a.cfg.Y = int(rc.Left), int(rc.Top)
 		a.cfg.Width, a.cfg.Height = int(rc.Right-rc.Left), int(rc.Bottom-rc.Top)
-		a.cfg.Maximized = h.IsZoomed()
+		a.cfg.Maximized = maximized
 	}
 	a.cfg.Save(a.cfgDir)
 }
@@ -330,10 +488,8 @@ func (a *App) update() {
 		place = fmt.Sprintf(" %d of %d", a.index+1, a.count)
 	}
 	if a.pic != nil {
-		rc := a.viewRect()
-		w, _ := photo.Fit(a.pic.w, a.pic.h, int(rc.Right-rc.Left), int(rc.Bottom-rc.Top))
 		size = fmt.Sprintf(" %d x %d", a.pic.w, a.pic.h)
-		zoom = fmt.Sprintf(" %d%%", (w*100+a.pic.w/2)/a.pic.w)
+		zoom = fmt.Sprintf(" %d%%", int(math.Round(a.scale(a.viewSize())*100)))
 	}
 	a.setStatus(place, size, zoom)
 }
@@ -399,33 +555,57 @@ func (a *App) paint() {
 	if !a.drawn {
 		a.draw(w, h)
 		a.drawn = true
+		a.freeTip() // what it kept of the view is no more
 	}
+	a.blendTip(w, h)
 	hdc.BitBlt(win.POINT{X: rc.Left, Y: rc.Top}, win.SIZE{Cx: w, Cy: h}, a.memDC, win.POINT{}, co.ROP_SRCCOPY)
 }
 
-// draw draws the view of w by h: the picture in the middle, as large as
-// fits, or else a line of text.
+// palette returns the colours of the view: those of the mode, or light on
+// black in full screen.
+func (a *App) palette() palette {
+	if !a.full {
+		return colors
+	}
+	p := darkPalette
+	p.window = 0
+	return p
+}
+
+// scale returns the zoom at which the picture is shown in a view of w by h:
+// the one that was asked, or else the one of View, Downscale and Upscale.
+func (a *App) scale(w, h int) float64 {
+	if a.zoom != 0 {
+		return a.zoom
+	}
+	return photo.Scale(a.pic.w, a.pic.h, w, h, a.shrink, a.grow)
+}
+
+// draw draws the view of w by h: the picture, or else a line of text. Of a
+// picture that is larger than the view only the part that is seen is drawn.
 func (a *App) draw(w, h int32) {
 	view := win.RECT{Right: w, Bottom: h}
-	fillRect(uintptr(a.memDC), &view, colors.window)
+	fillRect(uintptr(a.memDC), &view, a.palette().window)
 	a.rough = false
 	if a.pic == nil {
 		a.drawMessage(view)
 		return
 	}
-	fw, fh := photo.Fit(a.pic.w, a.pic.h, int(w), int(h))
-	to := win.POINT{X: (w - int32(fw)) / 2, Y: (h - int32(fh)) / 2}
+	zoom := a.scale(int(w), int(h))
+	sx, sw, dx, dw := photo.Visible(a.pic.w, int(w), zoom, a.cx)
+	sy, sh, dy, dh := photo.Visible(a.pic.h, int(h), zoom, a.cy)
 	// Halftone is the mode that makes a picture smaller well, by taking the
 	// average of the pixels. It is too slow to keep up with a window that
-	// is dragged to another size, so then pixels are skipped instead.
+	// is dragged to another size or a picture that is moved, so then pixels
+	// are skipped instead.
 	mode := co.STRETCH_HALFTONE
-	if a.sizing && fw != a.pic.w {
+	if (a.sizing || a.drag) && (dw != sw || dh != sh) {
 		mode, a.rough = co.STRETCH_COLORONCOLOR, true
 	}
 	a.memDC.SetStretchBltMode(mode)
 	a.memDC.SetBrushOrgEx(win.POINT{}) // as halftone asks
-	a.memDC.StretchBlt(to, win.SIZE{Cx: int32(fw), Cy: int32(fh)},
-		a.pic.dc, win.POINT{}, win.SIZE{Cx: int32(a.pic.w), Cy: int32(a.pic.h)}, co.ROP_SRCCOPY)
+	a.memDC.StretchBlt(win.POINT{X: int32(dx), Y: int32(dy)}, win.SIZE{Cx: int32(dw), Cy: int32(dh)},
+		a.pic.dc, win.POINT{X: int32(sx), Y: int32(sy)}, win.SIZE{Cx: int32(sw), Cy: int32(sh)}, co.ROP_SRCCOPY)
 }
 
 // drawMessage draws the text in the middle of the view: grey for the hint,
@@ -435,9 +615,9 @@ func (a *App) drawMessage(view win.RECT) {
 	lf := messageFont()
 	font := createFont(&lf)
 	old, _, _ := procSelectObject.Call(hdc, font)
-	color := colors.text
+	color := a.palette().text
 	if a.path == "" {
-		color = colors.textDisabled
+		color = a.palette().textDisabled
 	}
 	procSetBkMode.Call(hdc, 1) // TRANSPARENT
 	procSetTextColor.Call(hdc, uintptr(color))
@@ -491,6 +671,7 @@ func (a *App) show(path string, names []string) {
 		a.pic.free()
 	}
 	a.path, a.pic, a.msg = path, pic, ""
+	a.center()
 	if err != nil {
 		a.msg = "Cannot show " + filepath.Base(path) + ".\n\n" + reason(path, err)
 	}
@@ -514,6 +695,117 @@ func reason(path string, err error) string {
 		return err.Error()
 	}
 	return "It is not a picture that Windows can decode."
+}
+
+// center puts the picture back in the middle, at the zoom it starts with.
+func (a *App) center() {
+	a.zoom = 0
+	if a.pic != nil {
+		a.cx, a.cy = float64(a.pic.w)/2, float64(a.pic.h)/2
+	}
+}
+
+func (a *App) resetZoom() {
+	a.center()
+	a.redraw()
+	a.update()
+}
+
+// rotate turns the picture a quarter as it is shown. The file stays as it
+// is, so the next time it is shown it is as before.
+func (a *App) rotate(right bool) {
+	if a.pic == nil {
+		return
+	}
+	restore := waitCursor()
+	a.pic = a.pic.turned(right)
+	restore()
+	a.resetZoom()
+}
+
+// zoomBy makes the picture larger (steps above zero) or smaller, around a
+// point of the window: where the mouse is, or else the middle of the view.
+// It does not get smaller than what fits or what it starts with. At that
+// last zoom the picture follows the size of the window again.
+func (a *App) zoomBy(steps float64, at *win.POINT) {
+	w, h := a.viewSize()
+	if a.pic == nil || w <= 0 || h <= 0 {
+		return
+	}
+	x, y := float64(w)/2, float64(h)/2
+	if at != nil {
+		rc := a.viewRect()
+		x, y = float64(at.X-rc.Left), float64(at.Y-rc.Top)
+	}
+	start := photo.Scale(a.pic.w, a.pic.h, w, h, a.shrink, a.grow)
+	fits := photo.Scale(a.pic.w, a.pic.h, w, h, true, false)
+	from := a.scale(w, h)
+	to := photo.ZoomStep(from, steps, min(fits, from), max(photo.MaxZoom, start), 1, start)
+	if to == from {
+		return
+	}
+	a.cx = photo.Rezoom(a.pic.w, w, from, a.cx, x, to)
+	a.cy = photo.Rezoom(a.pic.h, h, from, a.cy, y, to)
+	if a.zoom = to; to == start {
+		a.zoom = 0
+	}
+	a.redraw()
+	a.update()
+}
+
+// move moves the picture in the view by so many pixels, as far as it goes.
+func (a *App) move(dx, dy int32) {
+	w, h := a.viewSize()
+	if a.pic == nil || w <= 0 || h <= 0 {
+		return
+	}
+	zoom := a.scale(w, h)
+	cx := photo.Middle(a.pic.w, w, zoom, photo.Middle(a.pic.w, w, zoom, a.cx)-float64(dx)/zoom)
+	cy := photo.Middle(a.pic.h, h, zoom, photo.Middle(a.pic.h, h, zoom, a.cy)-float64(dy)/zoom)
+	if cx != a.cx || cy != a.cy {
+		a.cx, a.cy = cx, cy
+		a.redraw()
+	}
+}
+
+// setFullScreen shows the picture on the whole screen, on black and with
+// nothing around it, or puts the window back as it was.
+func (a *App) setFullScreen(full bool) {
+	if full == a.full {
+		return
+	}
+	h := a.wnd.Hwnd()
+	style, _ := h.GetWindowLongPtr(co.GWLP_STYLE)
+	if full {
+		wp, err := h.GetWindowPlacement()
+		mi, errMon := h.MonitorFromWindow(co.MONITOR_DEFAULTTONEAREST).GetMonitorInfo()
+		if err != nil || errMon != nil {
+			return
+		}
+		a.full, a.place = true, wp
+		h.SetMenu(0)
+		a.sb.Hwnd().ShowWindow(co.SW_HIDE)
+		// Not maximized either: that comes back with the placement.
+		h.SetWindowLongPtr(co.GWLP_STYLE, style&^uintptr(co.WS_OVERLAPPEDWINDOW|co.WS_MAXIMIZE))
+		rc := mi.RcMonitor
+		h.SetWindowPos(0, win.POINT{X: rc.Left, Y: rc.Top}, win.SIZE{Cx: rc.Right - rc.Left, Cy: rc.Bottom - rc.Top},
+			co.SWP_NOOWNERZORDER|co.SWP_FRAMECHANGED)
+		a.showTip()
+	} else {
+		a.full = false
+		a.hideTip()
+		h.SetWindowLongPtr(co.GWLP_STYLE, style|uintptr(co.WS_OVERLAPPEDWINDOW))
+		h.SetMenu(a.menu)
+		if a.cfg.StatusBar {
+			a.sb.Hwnd().ShowWindow(co.SW_SHOW)
+		}
+		a.place.SetLength()
+		h.SetWindowPlacement(&a.place)
+		h.SetWindowPos(0, win.POINT{}, win.SIZE{},
+			co.SWP_NOMOVE|co.SWP_NOSIZE|co.SWP_NOZORDER|co.SWP_NOOWNERZORDER|co.SWP_FRAMECHANGED)
+	}
+	a.redraw()
+	a.update()
 }
 
 func (a *App) toggleStatusBar() {

@@ -135,6 +135,54 @@ func TestLoadJPEG(t *testing.T) {
 	}
 }
 
+func TestTurned(t *testing.T) {
+	com(t)
+	img := image.NewNRGBA(image.Rect(0, 0, 3, 2))
+	colours := []color.RGBA{
+		{255, 0, 0, 255}, {0, 255, 0, 255}, {0, 0, 255, 255},
+		{255, 255, 0, 255}, {0, 255, 255, 255}, {255, 0, 255, 255},
+	}
+	for i, c := range colours {
+		img.Set(i%3, i/3, c)
+	}
+	var buf bytes.Buffer
+	png.Encode(&buf, img)
+	path := write(t, "turn.png", buf.Bytes())
+	pic, err := loadPicture(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// 0 1 2    3 0    2 5
+	// 3 4 5    4 1    1 4
+	//          5 2    0 3
+	check := func(name string, w, h int, want ...int) {
+		t.Helper()
+		if pic.w != w || pic.h != h {
+			t.Fatalf("%s: size %d x %d, want %d x %d", name, pic.w, pic.h, w, h)
+		}
+		for i, c := range want {
+			if got := rgb(pic, i%w, i/w); got != colours[c] {
+				t.Errorf("%s: pixel %d is %v, want %v", name, i, got, colours[c])
+			}
+		}
+	}
+	pic = pic.turned(true)
+	check("right", 2, 3, 3, 0, 4, 1, 5, 2)
+	pic = pic.turned(false)
+	check("and back", 3, 2, 0, 1, 2, 3, 4, 5)
+	pic = pic.turned(false)
+	check("left", 2, 3, 2, 5, 1, 4, 0, 3)
+	pic = pic.turned(false)
+	pic = pic.turned(false)
+	check("left three times", 2, 3, 3, 0, 4, 1, 5, 2)
+	pic.free()
+
+	// The file is as it was.
+	if data, err := os.ReadFile(path); err != nil || !bytes.Equal(data, buf.Bytes()) {
+		t.Errorf("the file changed: %v", err)
+	}
+}
+
 func TestLoadNoPicture(t *testing.T) {
 	com(t)
 	if _, err := loadPicture(write(t, "notes.jpg", []byte("not a picture"))); err == nil {

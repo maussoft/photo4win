@@ -16,7 +16,21 @@ raw files when their extensions from the Microsoft Store are installed.
 - Open a picture with File, Open, by dropping it on the window or with
   `photo4win file`.
 - The picture is shown in the middle of the window, made smaller when it
-  does not fit and never made larger than it is.
+  does not fit and never made larger than it is. View, Downscale to Fit and
+  Upscale to Fit change that: without the first a large picture is shown as
+  large as it is, with the second a small picture fills the window. These two
+  are not remembered, every start is as described first.
+- Ctrl with the mouse wheel zooms in and out at the mouse, a quarter per
+  step up to 1600% and with a stop at 100%. Ctrl+Plus and Ctrl+Minus do the
+  same at the middle of the window and Ctrl+0 goes back. A picture that is
+  larger than the window is moved by dragging it. The next picture starts
+  without zoom again.
+- View, Rotate Left and Rotate Right (Ctrl+Left and Ctrl+Right, or tilting
+  the mouse wheel) turn the picture a quarter as it is shown. The file is
+  not changed, so the next time the picture is as before.
+- F11 shows the picture on the whole screen, on black. Esc or F11 again goes
+  back, as a line of text says that fades away after a few seconds.
+- A right click on the picture shows the View menu, also in full screen.
 - View, Previous and Next (Left and Right, or the mouse wheel) go through
   the pictures in the folder of the one that is shown, in the order of
   Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
@@ -33,18 +47,26 @@ raw files when their extensions from the Microsoft Store are installed.
   it, or opens the download page in a portable copy. Nothing is checked
   automatically.
 
-Left out on purpose: zooming in, turning, deleting, printing, slide shows and
-thumbnails. A transparent picture is shown on white, and of an animated GIF
-only the first frame.
+Left out on purpose: saving a turned picture, deleting, printing, thumbnails
+and a slide show that goes on by itself. A transparent picture is shown on
+white, and of an animated GIF only the first frame.
 
 ## Keyboard
 
-| Key         | Action                 |
-| ----------- | ---------------------- |
-| Ctrl+O      | Open                   |
-| Left, Right | Previous, next picture |
-| Ctrl+W      | Close the window       |
-| F1          | Help                   |
+| Key                    | Action                           |
+| ---------------------- | -------------------------------- |
+| Ctrl+O                 | Open                             |
+| Left, Right            | Previous, next picture           |
+| Ctrl+Plus, Ctrl+Minus  | Zoom in, zoom out                |
+| Ctrl+0                 | Back to the zoom it started with |
+| Ctrl+Left, Ctrl+Right  | Rotate left, rotate right        |
+| F11                    | Full screen, and back            |
+| Esc                    | Back from full screen            |
+| Ctrl+W                 | Close the window                 |
+| F1                     | Help                             |
+
+The mouse wheel goes to the previous and the next picture, with Ctrl it
+zooms, and tilted to a side it rotates.
 
 ## Install
 
@@ -139,10 +161,11 @@ SimplySign mobile app. SimplySign Desktop is not needed.
 ## Layout
 
 - `internal/photo`: what is known about pictures apart from showing them. The
-  pictures of a folder and their order, the size that fits, the EXIF
-  orientation and turning the pixels. No user interface, tested on any
-  platform.
+  pictures of a folder and their order, the zoom and the place of a picture
+  in the window, the EXIF orientation and turning the pixels. No user
+  interface, tested on any platform.
 - `internal/ui`: the window. `app.go` is the menu, the commands and the
   drawing, `decode.go` the decoding with the Windows Imaging Component,
-  `theme.go` light and dark, `about.go` the About window and the update.
+  `tip.go` the line of text in full screen, `theme.go` light and dark,
+  `about.go` the About window and the update.
 - `internal/config`, `internal/update`: settings and the update check.

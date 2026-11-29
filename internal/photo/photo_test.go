@@ -3,6 +3,7 @@ package photo
 import (
 	"bytes"
 	"encoding/binary"
+	"math"
 	"os"
 	"path/filepath"
 	"slices"
@@ -80,7 +81,15 @@ func TestIndexAndStep(t *testing.T) {
 	}
 }
 
-func TestFit(t *testing.T) {
+// shown is the size at which a picture is shown, and where.
+func shown(w, h, maxW, maxH int, zoom float64) (int, int, int, int) {
+	_, _, x, sw := Visible(w, maxW, zoom, float64(w)/2)
+	_, _, y, sh := Visible(h, maxH, zoom, float64(h)/2)
+	return sw, sh, x, y
+}
+
+func TestScale(t *testing.T) {
+	// Made smaller and not larger, which is how the program starts.
 	for _, tc := range []struct{ w, h, maxW, maxH, wantW, wantH int }{
 		{4000, 3000, 800, 600, 800, 600},
 		{4000, 3000, 800, 800, 800, 600},
@@ -90,11 +99,167 @@ func TestFit(t *testing.T) {
 		{800, 600, 800, 600, 800, 600},
 		{10000, 1, 100, 100, 100, 1}, // at least a pixel
 		{1, 10000, 100, 100, 1, 100},
-		{0, 0, 100, 100, 0, 0},
-		{100, 100, 0, 50, 0, 0},
 	} {
-		if w, h := Fit(tc.w, tc.h, tc.maxW, tc.maxH); w != tc.wantW || h != tc.wantH {
-			t.Errorf("Fit(%d, %d, %d, %d) = %d, %d, want %d, %d", tc.w, tc.h, tc.maxW, tc.maxH, w, h, tc.wantW, tc.wantH)
+		zoom := Scale(tc.w, tc.h, tc.maxW, tc.maxH, true, false)
+		w, h, x, y := shown(tc.w, tc.h, tc.maxW, tc.maxH, zoom)
+		if w != tc.wantW || h != tc.wantH || x != (tc.maxW-w)/2 || y != (tc.maxH-h)/2 {
+			t.Errorf("%d x %d in %d x %d: %d x %d at %d, %d, want %d x %d in the middle",
+				tc.w, tc.h, tc.maxW, tc.maxH, w, h, x, y, tc.wantW, tc.wantH)
+		}
+	}
+	for _, tc := range []struct {
+		w, h, maxW, maxH int
+		shrink, grow     bool
+		want             float64
+	}{
+		{4000, 3000, 800, 600, true, false, 0.2},
+		{4000, 3000, 800, 600, false, false, 1}, // as large as it is
+		{4000, 3000, 800, 600, false, true, 1},
+		{400, 300, 800, 900, true, false, 1},
+		{400, 300, 800, 900, true, true, 2},
+		{400, 300, 800, 900, false, true, 2},
+		{800, 600, 800, 600, true, true, 1},
+		{0, 0, 100, 100, true, true, 1},
+		{100, 100, 0, 50, true, true, 1},
+	} {
+		if got := Scale(tc.w, tc.h, tc.maxW, tc.maxH, tc.shrink, tc.grow); got != tc.want {
+			t.Errorf("Scale(%d, %d, %d, %d, %v, %v) = %v, want %v", tc.w, tc.h, tc.maxW, tc.maxH, tc.shrink, tc.grow, got, tc.want)
+		}
+	}
+}
+
+func TestZoomStep(t *testing.T) {
+	for _, tc := range []struct {
+		zoom, steps, lo, hi float64
+		stops               []float64
+		want                float64
+	}{
+		{1, 1, 0.2, 16, nil, 1.25},
+		{1.25, -1, 0.2, 16, nil, 1},
+		{1, 2, 0.2, 16, nil, 1.5625},
+		{1, 0.5, 0.2, 16, nil, math.Sqrt(1.25)}, // a touchpad turns less than a step
+		{0.9, 1, 0.2, 16, []float64{1}, 1},      // stops at 100%
+		{1.1, -1, 0.2, 16, []float64{1}, 1},
+		{1, 1, 0.2, 16, []float64{1}, 1.25}, // and goes on from there
+		{1, -1, 0.2, 16, []float64{1}, 0.8},
+		{0.8, 1, 0.2, 16, []float64{1}, 1},
+		{0.5, 10, 0.2, 16, []float64{1, 2}, 1}, // the first stop on the way
+		{3, -10, 0.2, 16, []float64{1, 2}, 2},
+		{0.21, -1, 0.2, 16, []float64{1, 0.2}, 0.2}, // not below what fits
+		{0.2, -1, 0.2, 16, []float64{1, 0.2}, 0.2},
+		{15, 1, 0.2, 16, []float64{1}, 16},
+		{16, 1, 0.2, 16, []float64{1}, 16},
+	} {
+		if got := ZoomStep(tc.zoom, tc.steps, tc.lo, tc.hi, tc.stops...); got != tc.want {
+			t.Errorf("ZoomStep(%v, %v, %v, %v, %v) = %v, want %v", tc.zoom, tc.steps, tc.lo, tc.hi, tc.stops, got, tc.want)
+		}
+	}
+	// Forward and back again ends where it started.
+	z := 0.2133
+	for _, steps := range []float64{1, 1, 1, 1, 1, 1, 1, 1, 1, 1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1} {
+		z = ZoomStep(z, steps, 0.2133, 16, 1, 0.2133)
+	}
+	if z != 0.2133 {
+		t.Errorf("there and back gives %v", z)
+	}
+}
+
+func TestOrigin(t *testing.T) {
+	for _, tc := range []struct {
+		n, view int
+		zoom, c float64
+		want    float64
+	}{
+		{100, 300, 1, 0, 100},      // it fits: in the middle, whatever is asked
+		{100, 300, 2, 100, 50},     //
+		{100, 300, 3, 7, 0},        //
+		{1000, 300, 1, 500, -350},  // the middle in the middle
+		{1000, 300, 1, 0, 0},       // no room before it
+		{1000, 300, 1, 1000, -700}, // nor after it
+		{1000, 300, 0.5, 500, -100},
+		{100, 300, 4, 50, -50},
+	} {
+		if got := Origin(tc.n, tc.view, tc.zoom, tc.c); got != tc.want {
+			t.Errorf("Origin(%d, %d, %v, %v) = %v, want %v", tc.n, tc.view, tc.zoom, tc.c, got, tc.want)
+		}
+	}
+	for _, tc := range []struct {
+		n, view int
+		zoom, c float64
+		want    float64
+	}{
+		{1000, 300, 1, 500, 500},
+		{1000, 300, 1, 0, 150},
+		{1000, 300, 1, 2000, 850},
+		{1000, 300, 2, 100, 100},
+		{100, 300, 1, 0, 50},
+	} {
+		if got := Middle(tc.n, tc.view, tc.zoom, tc.c); got != tc.want {
+			t.Errorf("Middle(%d, %d, %v, %v) = %v, want %v", tc.n, tc.view, tc.zoom, tc.c, got, tc.want)
+		}
+	}
+}
+
+func TestRezoom(t *testing.T) {
+	// What is under the mouse stays there.
+	for _, tc := range []struct {
+		n, view     int
+		zoom, c, at float64
+		to          float64
+	}{
+		{1000, 300, 1, 500, 100, 2},
+		{1000, 300, 2, 400, 250, 1},
+		{1000, 300, 0.5, 500, 20, 0.625},
+		{200, 300, 1, 100, 120, 4}, // from a picture that fits
+	} {
+		p := (tc.at - Origin(tc.n, tc.view, tc.zoom, tc.c)) / tc.zoom
+		c := Rezoom(tc.n, tc.view, tc.zoom, tc.c, tc.at, tc.to)
+		if got := Origin(tc.n, tc.view, tc.to, c) + p*tc.to; math.Abs(got-tc.at) > 1e-9 {
+			t.Errorf("%+v: the point at %v went to %v", tc, tc.at, got)
+		}
+	}
+	// Unless the picture would leave room: zooming out at its edge.
+	if c := Rezoom(1000, 300, 1, 850, 290, 0.5); c != 700 {
+		t.Errorf("at the edge: middle %v, want 700", c)
+	}
+}
+
+func TestVisible(t *testing.T) {
+	for _, tc := range []struct {
+		n, view               int
+		zoom, c               float64
+		from, count, at, size int
+	}{
+		{100, 300, 1, 50, 0, 100, 100, 100},
+		{100, 300, 2, 0, 0, 100, 50, 200},
+		{101, 300, 1, 0, 0, 101, 99, 101},
+		{1000, 300, 1, 500, 350, 300, 0, 300},
+		{1000, 300, 1, 0, 0, 300, 0, 300},
+		{1000, 300, 1, 5000, 700, 300, 0, 300},
+		{1000, 300, 2, 500, 425, 150, 0, 300},
+		{1000, 300, 0.5, 500, 200, 600, 0, 300},
+		{1000, 300, 4, 100.125, 62, 76, -3, 305}, // pixels at the edges in part
+		{10, 300, 16, 0, 0, 10, 70, 160},
+		{100, 300, 16, 50, 40, 20, -10, 320},
+	} {
+		from, count, at, size := Visible(tc.n, tc.view, tc.zoom, tc.c)
+		if from != tc.from || count != tc.count || at != tc.at || size != tc.size {
+			t.Errorf("Visible(%d, %d, %v, %v) = %d, %d, %d, %d, want %d, %d, %d, %d",
+				tc.n, tc.view, tc.zoom, tc.c, from, count, at, size, tc.from, tc.count, tc.at, tc.size)
+		}
+	}
+	// Whatever is asked, the part is of the picture and it fills the view.
+	for _, n := range []int{1, 7, 300, 301, 4000} {
+		for _, zoom := range []float64{0.07, 0.3, 1, 1.25, 3.3, 16} {
+			for _, c := range []float64{-5, 0, 0.4, float64(n) / 3, float64(n), float64(n) + 9} {
+				from, count, at, size := Visible(n, 300, zoom, c)
+				if from < 0 || count < 1 || from+count > n {
+					t.Fatalf("Visible(%d, 300, %v, %v): pixels %d to %d", n, zoom, c, from, from+count)
+				}
+				if fits := length(n, zoom) <= 300; !fits && (at > 0 || at+size < 300) {
+					t.Fatalf("Visible(%d, 300, %v, %v): shown from %d to %d", n, zoom, c, at, at+size)
+				}
+			}
 		}
 	}
 }

@@ -28,6 +28,7 @@ type picture struct {
 	bmp  win.HBITMAP
 	old  win.HBITMAP
 	w, h int
+	pix  []uint32 // rows from the top down of blue, green, red and an unused byte
 }
 
 // maxPixels keeps the size of the bitmap in bytes within 31 bits.
@@ -35,30 +36,51 @@ const maxPixels = 1 << 29
 
 var errTooLarge = errors.New("The picture is too large.")
 
-// newPicture makes a bitmap and returns it with its pixels, which are rows
-// from the top down of blue, green, red and an unused byte.
-func newPicture(w, h int) (*picture, []uint32, error) {
+// newPicture makes a bitmap of w by h, with nothing in it yet.
+func newPicture(w, h int) (*picture, error) {
 	var bmi win.BITMAPINFO
 	bmi.BmiHeader.SetBiSize()
 	bmi.BmiHeader.Width, bmi.BmiHeader.Height = int32(w), -int32(h) // top down
 	bmi.BmiHeader.Planes, bmi.BmiHeader.BitCount, bmi.BmiHeader.Compression = 1, co.BITCOUNT_32, co.BI_RGB
 	dc, err := win.HDC(0).CreateCompatibleDC()
 	if err != nil {
-		return nil, nil, errTooLarge
+		return nil, errTooLarge
 	}
 	bmp, bits, err := dc.CreateDIBSection(&bmi, co.DIB_COLORS_RGB, 0, 0)
 	if err != nil || bits == nil {
 		dc.DeleteDC()
-		return nil, nil, errTooLarge
+		return nil, errTooLarge
 	}
 	old, _ := dc.SelectObjectBmp(bmp)
-	return &picture{dc: dc, bmp: bmp, old: old, w: w, h: h}, unsafe.Slice((*uint32)(unsafe.Pointer(bits)), w*h), nil
+	return &picture{dc: dc, bmp: bmp, old: old, w: w, h: h, pix: unsafe.Slice((*uint32)(unsafe.Pointer(bits)), w*h)}, nil
 }
 
 func (p *picture) free() {
 	p.dc.SelectObjectBmp(p.old)
 	p.bmp.DeleteObject()
 	p.dc.DeleteDC()
+	p.pix = nil
+}
+
+// oriented returns the picture as the orientation of EXIF says to show it,
+// and frees the one it was. Without memory for that it stays as it is.
+func (p *picture) oriented(orientation int) *picture {
+	w, h := photo.OrientedSize(p.w, p.h, orientation)
+	t, err := newPicture(w, h)
+	if err != nil {
+		return p
+	}
+	photo.Orient(t.pix, p.pix, p.w, p.h, orientation)
+	p.free()
+	return t
+}
+
+// turned returns the picture a quarter turned, to the right or to the left.
+func (p *picture) turned(right bool) *picture {
+	if right {
+		return p.oriented(6)
+	}
+	return p.oriented(8)
 }
 
 // Slots in the method table of IWICBitmapSource.
@@ -111,24 +133,19 @@ func loadPicture(path string) (*picture, error) {
 	defer comCall(source, vtRelease)
 
 	// The decoding itself happens here, straight into the bitmap.
-	pic, pix, err := newPicture(w, h)
+	pic, err := newPicture(w, h)
 	if err != nil {
 		return nil, err
 	}
-	if hr := comCall(source, vtCopyPixels, 0, uintptr(w*4), uintptr(w*h*4), uintptr(unsafe.Pointer(&pix[0]))); int32(hr) < 0 {
+	if hr := comCall(source, vtCopyPixels, 0, uintptr(w*4), uintptr(w*h*4), uintptr(unsafe.Pointer(&pic.pix[0]))); int32(hr) < 0 {
 		pic.free()
 		return nil, co.HRESULT(hr)
 	}
-	photo.Flatten(pix)
+	photo.Flatten(pic.pix)
 
 	// WIC leaves a photo the way the camera was held.
 	if o := orientation(path); o > 1 {
-		ow, oh := photo.OrientedSize(w, h, o)
-		if upright, dst, err := newPicture(ow, oh); err == nil {
-			photo.Orient(dst, pix, w, h, o)
-			pic.free()
-			pic = upright
-		}
+		pic = pic.oriented(o)
 	}
 	return pic, nil
 }
