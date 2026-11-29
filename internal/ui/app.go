@@ -7,6 +7,7 @@ import (
 	"math"
 	"os"
 	"path/filepath"
+	"strings"
 	"syscall"
 	"time"
 	"unsafe"
@@ -24,7 +25,7 @@ const (
 	author  = "Maurits van der Schee"
 	iconId  = 1 // RT_GROUP_ICON "#1" in winres/winres.json
 
-	hint = "Drop a picture here, or open one with Ctrl+O."
+	hint = "Drop a picture or a folder here, or open a picture with Ctrl+O."
 )
 
 // Menu and accelerator commands.
@@ -633,14 +634,14 @@ func (a *App) draw(w, h int32) {
 }
 
 // drawMessage draws the text in the middle of the view: grey for the hint,
-// in the colour of text for the reason why a file is not shown.
+// in the colour of text for the reason why nothing else is shown.
 func (a *App) drawMessage(view win.RECT) {
 	hdc := uintptr(a.memDC)
 	lf := messageFont()
 	font := createFont(&lf)
 	old, _, _ := procSelectObject.Call(hdc, font)
 	color := a.palette().text
-	if a.path == "" {
+	if a.msg == hint {
 		color = a.palette().textDisabled
 	}
 	procSetBkMode.Call(hdc, 1) // TRANSPARENT
@@ -663,12 +664,36 @@ func (a *App) openDialog() {
 	}
 }
 
-// open shows a picture file.
+// open shows a picture file, or the first picture of a folder.
 func (a *App) open(path string) {
+	// A quote is left behind by a folder that was named with a backslash
+	// at its end on the command line.
+	path = strings.Trim(path, `"`)
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
+	if info, err := os.Stat(path); err == nil && info.IsDir() {
+		names := photo.List(path, a.exts)
+		if len(names) == 0 {
+			a.clear("No pictures were found in " + path + ".")
+			return
+		}
+		a.show(filepath.Join(path, names[0]), names)
+		return
+	}
 	a.show(path, photo.List(filepath.Dir(path), a.exts))
+}
+
+// clear shows a line of text and no picture.
+func (a *App) clear(msg string) {
+	if a.pic != nil {
+		a.pic.free()
+	}
+	a.path, a.pic, a.msg = "", nil, msg
+	a.index, a.count = -1, 0
+	a.center()
+	a.redraw()
+	a.update()
 }
 
 // step goes to the next picture in the folder of the one that is shown,

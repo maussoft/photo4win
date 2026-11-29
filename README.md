@@ -17,6 +17,9 @@ raw files when their extensions from the Microsoft Store are installed.
 
 - Open a picture with File, Open, by dropping it on the window or with
   `photo4win file`.
+- A folder can be dropped on the window too, or named as `photo4win folder`.
+  Its first picture is shown. The folders inside it are not looked in, and a
+  folder without pictures gives a line of text that says so.
 - View, Previous and Next (Left and Right, or the mouse wheel) go through
   the pictures in the folder of the one that is shown, in the order of
   Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
