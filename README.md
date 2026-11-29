@@ -1,7 +1,8 @@
 # photo4win
 
 The most basic photo viewer for Windows: it shows a picture as large as fits
-in the window and goes to the next one with the arrow keys. There is no
+in the window and goes to the next one with the arrow keys. It zooms, rotates
+and shows a picture on the whole screen, and that is about all. There is no
 library, no editing, no account and no AI, and nothing is sent anywhere.
 Written in Go with [Windigo](https://github.com/rodrigocfd/windigo), as a
 sibling of [note4win](https://github.com/mevdschee/note4win).
@@ -15,6 +16,11 @@ raw files when their extensions from the Microsoft Store are installed.
 
 - Open a picture with File, Open, by dropping it on the window or with
   `photo4win file`.
+- View, Previous and Next (Left and Right, or the mouse wheel) go through
+  the pictures in the folder of the one that is shown, in the order of
+  Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
+  the first one again. The folder is read again at each step, so pictures
+  that were added or deleted in the meantime are no problem.
 - The picture is shown in the middle of the window, made smaller when it
   does not fit and never made larger than it is. View, Downscale to Fit and
   Upscale to Fit change that: without the first a large picture is shown as
@@ -28,14 +34,10 @@ raw files when their extensions from the Microsoft Store are installed.
 - View, Rotate Left and Rotate Right (Ctrl+Left and Ctrl+Right, or tilting
   the mouse wheel) turn the picture a quarter as it is shown. The file is
   not changed, so the next time the picture is as before.
-- F11 shows the picture on the whole screen, on black. Esc or F11 again goes
-  back, as a line of text says that fades away after a few seconds.
+- View, Full Screen (F11) shows the picture on the whole screen, on black.
+  Esc or F11 again goes back, as a line of text says that fades away after a
+  few seconds. Everything else keeps working there.
 - A right click on the picture shows the View menu, also in full screen.
-- View, Previous and Next (Left and Right, or the mouse wheel) go through
-  the pictures in the folder of the one that is shown, in the order of
-  Explorer: `img9.jpg` comes before `img10.jpg`. After the last picture comes
-  the first one again. The folder is read again at each step, so pictures
-  that were added or deleted in the meantime are no problem.
 - A photo is shown upright, the way the camera was held (the EXIF
   orientation of a JPEG).
 - Title bar with the file name. Status bar with the place of the picture in
@@ -48,25 +50,33 @@ raw files when their extensions from the Microsoft Store are installed.
   automatically.
 
 Left out on purpose: saving a turned picture, deleting, printing, thumbnails
-and a slide show that goes on by itself. A transparent picture is shown on
-white, and of an animated GIF only the first frame.
+and a slide show that goes on by itself.
 
-## Keyboard
+A transparent picture is shown on white. Of an animated GIF and of a TIFF
+with more than one page only the first picture is shown. Colour profiles are
+not applied.
 
-| Key                    | Action                           |
-| ---------------------- | -------------------------------- |
-| Ctrl+O                 | Open                             |
-| Left, Right            | Previous, next picture           |
-| Ctrl+Plus, Ctrl+Minus  | Zoom in, zoom out                |
-| Ctrl+0                 | Back to the zoom it started with |
-| Ctrl+Left, Ctrl+Right  | Rotate left, rotate right        |
-| F11                    | Full screen, and back            |
-| Esc                    | Back from full screen            |
-| Ctrl+W                 | Close the window                 |
-| F1                     | Help                             |
+## Keyboard and mouse
 
-The mouse wheel goes to the previous and the next picture, with Ctrl it
-zooms, and tilted to a side it rotates.
+| Key                   | Action                           |
+| --------------------- | -------------------------------- |
+| Ctrl+O                | Open                             |
+| Left, Right           | Previous, next picture           |
+| Ctrl+Plus, Ctrl+Minus | Zoom in, zoom out                |
+| Ctrl+0                | Back to the zoom it started with |
+| Ctrl+Left, Ctrl+Right | Rotate left, rotate right        |
+| F11                   | Full screen, and back            |
+| Esc                   | Back from full screen            |
+| Ctrl+W                | Close the window                 |
+| F1                    | Help                             |
+
+| Mouse                | Action                           |
+| -------------------- | -------------------------------- |
+| Wheel                | Previous, next picture           |
+| Ctrl and the wheel   | Zoom in and out at the mouse     |
+| Wheel tilted         | Rotate left, rotate right        |
+| Dragging             | Move a picture that does not fit |
+| Right click          | The View menu                    |
 
 ## Install
 
@@ -110,8 +120,9 @@ It runs on 64-bit Windows 10 and 11.
 ## Data
 
 Settings (status bar and window position) are in
-`%APPDATA%\photo4win\settings.json`. The only network access is the update
-check you start yourself.
+`%APPDATA%\photo4win\settings.json`. Zoom, rotation and the two choices
+about fitting are not kept. The only network access is the update check you
+start yourself.
 
 ## Build (on Linux)
 
