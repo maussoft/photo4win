@@ -12,8 +12,8 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/mevdschee/photo4win/internal/config"
-	"github.com/mevdschee/photo4win/internal/photo"
+	"github.com/maussoft/photo4win/internal/config"
+	"github.com/maussoft/photo4win/internal/photo"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -21,8 +21,8 @@ import (
 
 const (
 	appName = "photo4win"
-	repoURL = "https://github.com/mevdschee/photo4win"
-	author  = "Maurits van der Schee"
+	repoURL = "https://github.com/maussoft/photo4win"
+	author  = "Maussoft B.V."
 	iconId  = 1 // RT_GROUP_ICON "#1" in winres/winres.json
 
 	hint = "Drop a picture or a folder here, or open a picture with Ctrl+O."

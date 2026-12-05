@@ -6,7 +6,7 @@ rotates, shows a picture on the whole screen and plays a slide show, and that
 is about all. There is no library, no editing, no account and no AI, and
 nothing is sent anywhere.
 Written in Go with [Windigo](https://github.com/rodrigocfd/windigo), as a
-sibling of [note4win](https://github.com/mevdschee/note4win).
+sibling of [note4win](https://github.com/maussoft/note4win).
 
 The pictures are decoded by Windows itself (the Windows Imaging Component),
 so photo4win shows every kind of picture that Windows has a codec for: JPEG,
@@ -94,7 +94,7 @@ not applied.
 ## Install
 
 Download `photo4win-<version>-amd64.msi` from the
-[releases](https://github.com/mevdschee/photo4win/releases) and run it. It
+[releases](https://github.com/maussoft/photo4win/releases) and run it. It
 installs `photo4win.exe` in `%LOCALAPPDATA%\Programs\photo4win` and adds a
 "photo4win" shortcut to the Start menu. It installs for the current user only,
 so it does not need admin rights. Newer versions replace older ones. The

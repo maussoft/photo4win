@@ -1,4 +1,4 @@
-module github.com/mevdschee/photo4win
+module github.com/maussoft/photo4win
 
 go 1.27.3
 
