@@ -7,7 +7,7 @@
 -->
 <Wix xmlns="http://schemas.microsoft.com/wix/2006/wi">
   <Product Id="*" Name="photo4win" Language="1033" Version="$(var.Version)"
-           Manufacturer="Maurits van der Schee" UpgradeCode="748F0891-0E97-4E5A-934E-62F4B6BFBB08">
+           Manufacturer="Maussoft B.V." UpgradeCode="748F0891-0E97-4E5A-934E-62F4B6BFBB08">
     <Package InstallerVersion="500" Compressed="yes" InstallScope="perUser"
              Description="photo4win $(var.Version)" Comments="The most basic photo viewer for Windows"/>
     <Media Id="1" Cabinet="photo4win.cab" EmbedCab="yes"/>
