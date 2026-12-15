@@ -13,6 +13,7 @@ import (
 	"unsafe"
 
 	"github.com/maussoft/photo4win/internal/config"
+	"github.com/maussoft/photo4win/internal/diag"
 	"github.com/maussoft/photo4win/internal/photo"
 	"github.com/rodrigocfd/windigo/co"
 	"github.com/rodrigocfd/windigo/ui"
@@ -714,7 +715,9 @@ func (a *App) show(path string, names []string) {
 	if !a.sliding { // no hourglass at every picture of a slide show
 		restore = waitCursor()
 	}
+	logged := diag.File("open", path)
 	pic, err := loadPicture(path)
+	logged(err)
 	restore()
 	if a.pic != nil {
 		a.pic.free()

@@ -8,7 +8,9 @@ import (
 	"runtime/debug"
 	"strings"
 
+	"github.com/maussoft/photo4win/internal/diag"
 	"github.com/maussoft/photo4win/internal/ui"
+	"github.com/maussoft/photo4win/internal/update"
 	"github.com/rodrigocfd/windigo/co"
 	wui "github.com/rodrigocfd/windigo/ui"
 	"github.com/rodrigocfd/windigo/win"
@@ -19,9 +21,11 @@ var version = "dev"
 
 func main() {
 	runtime.LockOSThread() // the Win32 GUI is single-threaded
+	diag.Start("photo4win", version, update.Verify)
 
 	defer func() {
 		if r := recover(); r != nil {
+			diag.Crash(r, debug.Stack())
 			wui.MsgError(nil, "photo4win", "photo4win crashed", fmt.Sprintf("%v\n\n%s", r, debug.Stack()))
 			os.Exit(2)
 		}
@@ -32,5 +36,5 @@ func main() {
 	defer win.CoUninitialize()
 
 	// "photo4win my photo.jpg" works without quotes.
-	os.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
+	diag.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
 }

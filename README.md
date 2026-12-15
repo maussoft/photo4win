@@ -137,6 +137,10 @@ Settings (status bar and window position) are in
 two choices about fitting are not kept. The only network access is the update
 check you start yourself.
 
+photo4win keeps no log. When you record a problem in bugs4win, photo4win sends to
+it what you do and what it does, with pictures of its windows, until you stop the
+recording. What you type in password boxes is left out.
+
 ## Build (on Linux)
 
 Install the tools once:
