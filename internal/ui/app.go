@@ -59,6 +59,7 @@ type App struct {
 	slides  win.HMENU // View, Slide Show
 	cfg     *config.Settings
 	cfgDir  string
+	demo    bool // a made-up picture, and no settings are kept
 	version string
 
 	path  string   // the file that is shown, empty when there is none
@@ -105,12 +106,22 @@ type App struct {
 	sbHooked bool
 }
 
-// Run shows the main window, with the picture of path when that is not
-// empty, and returns the exit code.
-func Run(version, path string) int {
-	a := &App{version: version, msg: hint, index: -1, shrink: true}
-	a.cfgDir, _ = config.Dir()
-	a.cfg = config.Load(a.cfgDir)
+// Options are the arguments of the program.
+type Options struct {
+	Path string // the picture or the folder to open, or empty
+	Demo bool   // open with a picture that is made up, and keep no settings
+}
+
+// Run shows the main window, with the picture of the options when there is
+// one, and returns the exit code.
+func Run(version string, opts Options) int {
+	a := &App{version: version, demo: opts.Demo, msg: hint, index: -1, shrink: true}
+	if a.demo {
+		a.cfg = config.Default()
+	} else {
+		a.cfgDir, _ = config.Dir()
+		a.cfg = config.Load(a.cfgDir)
+	}
 	a.exts = pictureExts()
 	initTheme()
 
@@ -132,7 +143,7 @@ func Run(version, path string) int {
 		FixedPart(ui.DpiX(120), "").
 		FixedPart(ui.DpiX(60), ""))
 
-	a.events(path)
+	a.events(opts.Path)
 	return a.wnd.RunAsMain()
 }
 
@@ -229,7 +240,9 @@ func (a *App) events(path string) {
 		return 0
 	})
 	on.Wm(wmStart, func(_ ui.Wm) uintptr {
-		if path != "" {
+		if a.demo {
+			a.showDemo()
+		} else if path != "" {
 			a.open(path)
 		}
 		return 0
@@ -484,6 +497,9 @@ func (a *App) showCommand() co.SW {
 }
 
 func (a *App) saveSettings() {
+	if a.demo {
+		return
+	}
 	h := a.wnd.Hwnd()
 	wp, err := h.GetWindowPlacement()
 	maximized := h.IsZoomed()

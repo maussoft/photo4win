@@ -36,5 +36,10 @@ func main() {
 	defer win.CoUninitialize()
 
 	// "photo4win my photo.jpg" works without quotes.
-	diag.Exit(ui.Run(version, strings.Join(os.Args[1:], " ")))
+	opts := ui.Options{Path: strings.Join(os.Args[1:], " ")}
+	switch strings.ToLower(opts.Path) {
+	case "--demo", "/demo":
+		opts = ui.Options{Demo: true}
+	}
+	diag.Exit(ui.Run(version, opts))
 }

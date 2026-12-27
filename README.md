@@ -159,8 +159,13 @@ committed. `run.sh` and `release.sh` generate it.
 The second line runs the tests that decode real files, which need Windows or
 Wine. `run.sh` builds `photo4win.exe` and runs it with Wine. Wine has its own
 `%APPDATA%`, so the settings there are kept apart from a real install.
+`./run.sh --demo` opens it with a picture that is made up, for screenshots: the
+settings are the defaults, and nothing is read or saved.
 `PHOTO4WIN_THEME=dark ./run.sh` shows the dark colours. Wine draws the menu
 bar itself, always white, and has no dark menus.
+
+`./screenshot.sh` makes the picture in this readme, with `--demo`
+in Wine and the title bar of Windows 11 drawn around it.
 
 The icon is `winres/icon.svg`. After changing it, run `go run ./tools/genicon`
 (needs Inkscape) to render the PNG files next to it.
